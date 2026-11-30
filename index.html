@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#13002b">
+  <meta property="og:title" content="Sorteio de livros">
+  <meta property="og:description" content="Coloque seu nome e concorra a escolher um livro.">
+  <title>Sorteio de livros</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header class="barra">
+    <b>Sorteio de livros</b>
+    <time id="oficial">relógio oficial<strong>--:--:--,---</strong></time>
+  </header>
+  <main id="tela"><p class="sobre-rosa">Carregando…</p></main>
+  <button type="button" class="link sair" id="sair" hidden>Sair</button>
+  <div id="aviso" role="status" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="livros.js"></script>
+  <script src="roleta.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

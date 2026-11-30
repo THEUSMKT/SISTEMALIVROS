@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#13002b">
+  <title>Painel do administrador</title>
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    h1 { font-size: 2.4rem; }
+    .linha { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--linha); }
+    .linha small, .cliques small { display: block; color: var(--suave); }
+    .tirar { font: inherit; font-weight: 600; color: var(--azul); border: 1px solid var(--azul); background: transparent; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+    .botao + .botao { margin-top: 14px; }
+    .hora { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; color: var(--azul); }
+    .cliques { border-top: 1px solid var(--linha); padding: 14px 0; }
+    .cliques ol { list-style: none; margin-top: 6px; }
+    .cliques li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; }
+    .cliques li.ganhou { background: rgba(255, 10, 138, .18); }
+    .numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 30px; }
+    .numeros div { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 12px 8px; text-align: center; color: var(--suave); font-size: .85rem; }
+    .numeros strong { display: block; font-size: 2rem; font-weight: 800; line-height: 1.1; color: var(--branco); font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header class="barra">
+    <b>Sorteio de livros</b>
+    <time id="oficial">relógio oficial<strong>--:--:--,---</strong></time>
+  </header>
+  <main>
+    <h1>Painel do administrador</h1>
+
+    <form class="caixa" id="login">
+      <label for="senha">Senha de administrador</label>
+      <input id="senha" type="password" autocomplete="off" autocapitalize="off" required>
+      <button class="botao">Entrar</button>
+    </form>
+
+    <div id="painel" hidden>
+      <div class="numeros">
+        <div><strong id="n-nomes">0</strong>na lista</div>
+        <div><strong id="n-sorteados">0</strong>sorteados</div>
+        <div><strong id="n-livros">0</strong>livros pegos</div>
+      </div>
+      <div class="caixa">
+        <p id="situacao"></p>
+        <div class="relogio" id="bloco-relogio"><strong id="contagem">--:--</strong><span id="legenda"></span></div>
+      </div>
+
+      <div class="caixa">
+        <h2>Inscrições</h2>
+        <p id="insc"></p>
+        <button type="button" class="botao" id="liberar">Liberar inscrições (10 horas)</button>
+      </div>
+
+      <div class="caixa">
+        <h2>Quem ganhou cada livro</h2>
+        <div id="ganhadores"></div>
+        <button type="button" class="botao contorno" id="copiar">Copiar lista de entregas</button>
+      </div>
+
+      <div class="caixa">
+        <h2>Registro de cliques</h2>
+        <p>Todos os toques que chegaram, na ordem. Em cada livro, o 1º é o dono.</p>
+        <div id="cliques"></div>
+        <button type="button" class="botao contorno" id="baixar">Baixar comprovante</button>
+      </div>
+
+      <div class="caixa">
+        <h2>Nomes na lista</h2>
+        <div id="pessoas"></div>
+      </div>
+
+      <form class="caixa" id="horarios">
+        <h2>Horários</h2>
+        <label for="sorteio">Dia e hora do sorteio</label>
+        <input id="sorteio" type="datetime-local">
+        <label for="abre">Livros aparecem (em branco: logo depois da roleta)</label>
+        <input id="abre" type="datetime-local">
+        <label for="zap">WhatsApp que recebe os tickets (55 + DDD + número)</label>
+        <input id="zap" inputmode="numeric">
+        <button class="botao">Salvar horários</button>
+      </form>
+
+      <div class="caixa">
+        <h2>Depois de testar</h2>
+        <p>Use antes de mandar o link para todo mundo. Também apaga o registro de cliques.</p>
+        <button type="button" class="botao contorno" id="zerar">Zerar sorteio, manter nomes</button>
+        <button type="button" class="botao contorno" id="apagar">Apagar tudo, inclusive nomes</button>
+      </div>
+
+      <button type="button" class="link sair" id="sair">Sair</button>
+    </div>
+  </main>
+  <div id="aviso" role="status" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="livros.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+    let senha = "", dados = null, preenchido = false, intervalo = null, desvio = 0;
+
+    function avisar(t) {
+      $("aviso").textContent = t; $("aviso").hidden = false;
+      clearTimeout(avisar.t); avisar.t = setTimeout(() => ($("aviso").hidden = true), 4000);
+    }
+    const paraCampo = (ms) => ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+    const doCampo = (v) => v ? new Date(v).getTime() : null;
+    const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR") + "," + String(ms % 1000).padStart(3, "0");
+    const dataHora = (ms) => new Date(ms).toLocaleDateString("pt-BR") + " " + hora(ms);
+    const titulo = (id) => (window.LIVROS.find((l) => l.id === id) || {}).titulo || "Livro " + id;
+    const depois = (ms) => dados.abertura ? ((ms - dados.abertura) / 1000).toFixed(3).replace(".", ",") : "";
+    const RESULTADO = { ganhou: "Ficou com o livro", depois: "Chegou depois", ja_tinha: "Já tinha um livro" };
+
+    async function chamar(funcao, extra) {
+      try {
+        const r = await rpc(funcao, { p_senha: senha, ...extra });
+        if (!r.ok) avisar(r.erro);
+        return r;
+      } catch {
+        avisar("Não consegui falar com o banco. Confira a conexão e o config.js.");
+        return { ok: false };
+      }
+    }
+
+    // só mexe na tela quando o conteúdo muda, para não atrapalhar quem está tocando
+    function pintar(id, html) {
+      if ($(id).dataset.v !== html) { $(id).dataset.v = html; $(id).innerHTML = html; }
+    }
+
+    // agrupa os cliques por livro (o banco já manda na ordem de chegada)
+    function porLivro() {
+      const grupos = new Map();
+      dados.cliques.forEach((c) => (grupos.get(c.livro) || grupos.set(c.livro, []).get(c.livro)).push(c));
+      return [...grupos];
+    }
+
+    async function carregar() {
+      const antes = Date.now();
+      const r = await chamar("admin_painel");
+      if (!r.ok) return false;
+      dados = r;
+      desvio = r.agora - (antes + Date.now()) / 2;
+      $("login").hidden = true;
+      $("painel").hidden = false;
+      if (!preenchido) {
+        $("sorteio").value = paraCampo(r.sorteio_em);
+        $("abre").value = paraCampo(r.abre_em);
+        $("zap").value = r.whatsapp;
+        preenchido = true;
+      }
+
+      const sorteados = r.pessoas.filter((p) => p.sorteado).length;
+      const comLivro = r.pessoas.filter((p) => p.livro);
+      $("situacao").textContent = r.sorteado_em
+        ? `Sorteio feito às ${hora(r.sorteado_em)}. Sorteados: ${sorteados}. Já pegaram livro: ${comLivro.length}.`
+        : `Nomes na lista: ${r.pessoas.length}. O sorteio ainda não aconteceu.` +
+          (r.sorteio_em ? ` Marcado para ${new Date(r.sorteio_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.` : "");
+
+      pintar("ganhadores", comLivro.map((p) => `
+        <div class="linha">
+          <div><b>${esc(titulo(p.livro))}</b><small>${esc(p.nome)}</small></div>
+          <span class="hora">${hora(p.escolhido_em)}</span>
+        </div>`).join("") || "<p>Ninguém pegou livro ainda.</p>");
+
+      pintar("cliques", porLivro().map(([livro, lista]) => `
+        <div class="cliques">
+          <h3>${esc(titulo(livro))}</h3>
+          <ol>${lista.map((c, i) => `
+            <li class="${c.resultado === "ganhou" ? "ganhou" : ""}">
+              <div><b>${i + 1}º ${esc(c.nome)}</b><small>${RESULTADO[c.resultado]}, ${depois(c.em)} s após liberar</small></div>
+              <span class="hora">${hora(c.em)}</span>
+            </li>`).join("")}
+          </ol>
+        </div>`).join("") || "<p>Nenhum clique ainda.</p>");
+
+      pintar("pessoas", r.pessoas.map((p) => `
+        <div class="linha">
+          <div>
+            <b>${esc(p.nome)}</b>
+            <small>${r.sorteado_em ? (p.sorteado ? (p.livro ? "Sorteado, já escolheu" : "Sorteado, ainda não escolheu") : "Não foi sorteado") : "Código " + esc(p.codigo)}</small>
+          </div>
+          ${r.sorteado_em ? "" : `<button type="button" class="tirar" data-id="${p.id}" data-nome="${esc(p.nome)}">Remover</button>`}
+        </div>`).join("") || "<p>Ninguém ainda.</p>");
+      const agoraSrv = Date.now() + desvio;
+      $("liberar").hidden = !!(r.insc_abre_em || r.sorteado_em);
+      pintar("insc", !r.insc_abre_em
+        ? "Ainda fechadas. Toque no botão quando quiser abrir: o prazo de 10 horas começa na hora."
+        : agoraSrv < r.insc_fecha_em && !r.sorteado_em
+          ? `Abertas até ${esc(dataHora(r.insc_fecha_em).slice(0, -4))}.` + (r.sorteio_em ? "" : " Falta marcar o horário do sorteio, mais abaixo.")
+          : "Encerradas." + (r.sorteio_em || r.sorteado_em ? "" : " Marque o horário do sorteio, mais abaixo."));
+      $("n-nomes").textContent = r.pessoas.length;
+      $("n-sorteados").textContent = sorteados;
+      $("n-livros").textContent = comLivro.length;
+      contar();
+      return true;
+    }
+
+    function contar() {
+      if (!dados) return;
+      const agora = Date.now() + desvio;
+      let alvo = null, legenda = "";
+      let parado = "--:--";
+      if (!dados.sorteado_em) {
+        if (dados.insc_abre_em && agora < dados.insc_fecha_em) { alvo = dados.insc_fecha_em; legenda = "para as inscrições fecharem"; }
+        if (dados.sorteio_em && agora < dados.sorteio_em) { alvo = dados.sorteio_em; legenda = "para o sorteio"; }
+        if (!alvo) legenda = dados.sorteio_em ? "Sorteando" : "Horário do sorteio ainda não marcado";
+      } else if (agora < dados.roleta_fim) { alvo = dados.roleta_fim; legenda = "para a roleta terminar"; }
+      else if (agora < dados.abertura) { alvo = dados.abertura; legenda = "para liberar os livros"; }
+      else { parado = "Agora"; legenda = "Livros liberados"; }
+      const s = alvo ? Math.ceil((alvo - agora) / 1000) : 0;
+      const dois = (v) => String(v).padStart(2, "0");
+      const h = Math.floor(s / 3600);
+      $("contagem").textContent = alvo ? (h ? dois(h) + ":" : "") + dois(Math.floor((s % 3600) / 60)) + ":" + dois(s % 60)
+        : parado;
+      $("legenda").textContent = legenda;
+    }
+
+    async function entrar(valor) {
+      senha = valor;
+      if (!(await carregar())) return;
+      try { sessionStorage.setItem("sorteio:admin", senha); } catch {}
+      clearInterval(intervalo);
+      intervalo = setInterval(carregar, 1500);
+    }
+
+    $("login").addEventListener("submit", (e) => { e.preventDefault(); entrar($("senha").value); });
+
+    $("sair").onclick = () => {
+      try { sessionStorage.removeItem("sorteio:admin"); localStorage.removeItem("sorteio:senha"); } catch {}
+      location.href = "index.html";
+    };
+
+    $("liberar").onclick = async () => {
+      if (!confirm("Liberar agora? O prazo de 10 horas começa a contar neste momento.")) return;
+      const r = await chamar("admin_liberar_inscricoes");
+      if (r.ok) { await carregar(); avisar("Inscrições abertas por 10 horas."); }
+    };
+
+    $("horarios").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const s = doCampo($("sorteio").value);
+      const a = doCampo($("abre").value);
+      if (dados.sorteado_em && paraCampo(s) !== paraCampo(dados.sorteio_em)) {
+        avisar("O sorteio já aconteceu. Para mudar o horário, zere o sorteio primeiro."); return;
+      }
+      const enviarSorteio = dados.sorteado_em ? dados.sorteio_em : s;
+      if (s && !dados.sorteado_em && s < Date.now() && !confirm("Esse horário já passou: o sorteio vai acontecer agora. Continuar?")) return;
+      if (s && !dados.sorteado_em && (!dados.insc_abre_em || s < dados.insc_abre_em + 10 * 3600e3)
+          && !confirm("O sorteio está marcado antes de completar as 10 horas de inscrição. As inscrições vão fechar na hora do sorteio. Continuar?")) return;
+      const r = await chamar("admin_configurar", { p_sorteio_ms: enviarSorteio, p_abre_ms: a, p_whatsapp: $("zap").value });
+      if (r.ok) { preenchido = false; await carregar(); avisar("Horários salvos."); }
+    });
+
+    $("pessoas").addEventListener("click", async (e) => {
+      const b = e.target.closest(".tirar");
+      if (!b || !confirm(`Remover ${b.dataset.nome} da lista?`)) return;
+      await chamar("admin_remover", { p_id: Number(b.dataset.id) });
+      carregar();
+    });
+
+    async function reiniciar(apagar, pergunta) {
+      // com cliques registrados, um toque sem querer destruiria o comprovante
+      if (dados.cliques.length) {
+        if ((prompt(pergunta + " O comprovante de cliques será apagado. Digite APAGAR para confirmar.") || "").trim().toUpperCase() !== "APAGAR") return;
+      } else if (!confirm(pergunta)) return;
+      const r = await chamar("admin_reiniciar", { p_apagar_nomes: apagar });
+      if (r.ok) { preenchido = false; await carregar(); avisar("Pronto, zerado."); }
+    }
+    $("zerar").onclick = () => reiniciar(false, "Zerar o sorteio e os livros escolhidos? Os nomes ficam.");
+    $("apagar").onclick = () => reiniciar(true, "Apagar TODOS os nomes e escolhas? Não dá para desfazer.");
+
+    $("copiar").onclick = async () => {
+      const linhas = dados.pessoas.filter((p) => p.livro)
+        .map((p, i) => `${i + 1}. ${p.nome}: ${titulo(p.livro)} (${hora(p.escolhido_em)})`);
+      if (!linhas.length) return avisar("Ninguém pegou livro ainda.");
+      try { await navigator.clipboard.writeText(linhas.join("\n")); avisar("Lista copiada."); }
+      catch { prompt("Copie a lista:", linhas.join(" | ")); }
+    };
+
+    $("baixar").onclick = () => {
+      if (!dados.cliques.length) return avisar("Nenhum clique ainda.");
+      // aspas e apóstrofo inicial evitam que a planilha leia um nome como fórmula
+      const celula = (v) => '"' + String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"';
+      const linhas = [["Livro", "Ordem", "Nome", "Data e hora", "Segundos após liberar", "Resultado"]];
+      porLivro().forEach(([livro, lista]) =>
+        lista.forEach((c, i) => linhas.push([titulo(livro), i + 1, c.nome, dataHora(c.em), depois(c.em), RESULTADO[c.resultado]])));
+      const texto = "﻿" + linhas.map((l) => l.map(celula).join(";")).join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([texto], { type: "text/csv;charset=utf-8" }));
+      a.download = "comprovante-sorteio.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+
+    setInterval(contar, 250);
+    setInterval(() => {
+      if (dados) $("oficial").querySelector("strong").textContent = hora(Math.round(Date.now() + desvio));
+    }, 53);
+    let guardada = null;
+    try { guardada = sessionStorage.getItem("sorteio:admin"); } catch {}
+    if (guardada) entrar(guardada);
+  </script>
+</body>
+</html>
