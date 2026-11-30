@@ -6,7 +6,8 @@ Página para inscrever nomes, sortear quem escolhe e entregar cada livro a quem 
 Usa um projeto no Supabase; o endereço e a chave *publishable* ficam em `config.js`. Nunca coloque a chave *secret* aqui. O script do banco fica guardado fora deste repositório.
 
 ## Publicar
-Em **Settings > Pages** do repositório: *Deploy from a branch*, branch `main`, pasta `/ (root)`.
+O site no ar sai do ramo `gh-pages`: https://theusmkt.github.io/SISTEMALIVROS/
+Depois de alterar algo, envie para os dois ramos: `git push origin main main:gh-pages`.
 
 ## No dia
 1. Abra o link e entre com a senha de administrador (use Chrome ou Safari, não o navegador de dentro do WhatsApp).
