@@ -18,4 +18,4 @@ Depois de alterar algo, envie para os dois ramos: `git push origin main main:gh-
 6. Depois da escolha, baixe o comprovante de cliques.
 
 ## Livros
-Edite `livros.js` e coloque as capas na pasta `livros/`.
+Edite `livros.js`. `foto` e `verso` são imagens de lojas na internet; `reserva` é a foto guardada na pasta `livros/`, usada se a da internet falhar.

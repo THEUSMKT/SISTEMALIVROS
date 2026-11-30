@@ -180,9 +180,37 @@
   const relogio = (legenda) =>
     `<div class="relogio"><strong id="contagem">--:--</strong><span>${legenda}</span></div>`;
   const listaNomes = () => `<section class="lista"><h2 id="total"></h2><ul id="nomes"></ul></section>`;
-  const capa = (l) => l.foto
-    ? `<img src="${esc(l.foto)}" alt="Capa do livro ${esc(l.titulo)}">`
+  const capa = (l, comVerso) => l.foto
+    ? `<img src="${esc(l.foto)}" alt="Capa do livro ${esc(l.titulo)}" referrerpolicy="no-referrer" data-livro="${l.id}">` +
+      (comVerso && l.verso ? '<button type="button" class="virar" aria-pressed="false">Ver verso</button>' : "")
     : `<span class="provisoria" aria-hidden="true">${l.id}</span>`;
+
+  function mostrarLado(img, verso) {
+    const l = livroPorId(Number(img.dataset.livro));
+    img.src = verso ? l.verso : l.foto;
+    img.alt = (verso ? "Verso" : "Capa") + " do livro " + l.titulo;
+  }
+
+  function virar(botao) {
+    const verso = botao.getAttribute("aria-pressed") !== "true";
+    botao.setAttribute("aria-pressed", String(verso));
+    botao.textContent = verso ? "Ver capa" : "Ver verso";
+    mostrarLado(botao.parentElement.querySelector("img"), verso);
+  }
+
+  // as imagens vêm de lojas na internet: se uma falhar, entra a foto guardada aqui
+  function imagemFalhou(e) {
+    const img = e.target;
+    if (img.tagName !== "IMG" || !img.dataset.livro) return;
+    const botao = img.parentElement.querySelector(".virar");
+    if (botao && botao.getAttribute("aria-pressed") === "true") {
+      botao.remove();
+      mostrarLado(img, false);
+      return;
+    }
+    const { reserva } = livroPorId(Number(img.dataset.livro));
+    if (reserva && img.getAttribute("src") !== reserva) img.src = reserva;
+  }
 
   const montar = {
     porta: () => `
@@ -284,7 +312,7 @@
         <h2>Escolha um. Tocou, é seu.</h2>
         <div class="livros">${ordem.map((l) => `
           <article class="livro" data-id="${l.id}">
-            <div class="capa">${capa(l)}</div>
+            <div class="capa">${capa(l, true)}</div>
             <div class="selo" hidden>Já foi</div>
             <div class="texto">
               <h3>${esc(l.titulo)}</h3>
@@ -371,7 +399,12 @@
       if (!festejou) { festejou = true; confete(); }
       if (!precarregou) {       // baixa as capas antes, para aparecerem na hora
         precarregou = true;
-        window.LIVROS.forEach((l) => { if (l.foto) new Image().src = l.foto; });
+        window.LIVROS.forEach((l) => {
+          if (!l.foto) return;
+          const i = new Image();
+          i.referrerPolicy = "no-referrer";
+          i.src = l.foto;
+        });
       }
     }
     contar();
@@ -488,6 +521,7 @@
     });
     document.getElementById("ir-entrar")?.addEventListener("click", () => trocarModo(true));
     document.getElementById("voltar")?.addEventListener("click", () => trocarModo(false));
+    tela.querySelectorAll(".virar").forEach((b) => b.addEventListener("click", () => virar(b)));
     tela.querySelectorAll(".quero").forEach((b) =>
       b.addEventListener("click", () => pegar(Number(b.closest(".livro").dataset.id), b)));
   }
@@ -496,6 +530,7 @@
     tela.innerHTML = '<h1>Quase pronto</h1><div class="caixa"><p>Falta ligar o banco de dados: preencha o arquivo <b>config.js</b>.</p></div>';
     return;
   }
+  tela.addEventListener("error", imagemFalhou, true);   // erro de imagem não sobe, por isso a captura
   setInterval(contar, 250);
   // relógio oficial: o mesmo do servidor que carimba os cliques
   const oficial = document.querySelector("#oficial strong");

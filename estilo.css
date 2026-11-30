@@ -108,8 +108,9 @@ ol.regras li::before { content: "0" counter(r); font-weight: 800; color: var(--a
 .topo { position: sticky; top: 54px; z-index: 5; margin: -8px 0 22px; padding: 12px 14px; background: var(--painel); border: 1px solid var(--azul); border-radius: 10px; font-weight: 600; text-align: center; }
 .livros { display: grid; gap: 26px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .livro { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--painel); border: 1px solid var(--linha); border-radius: 12px; }
-.capa { aspect-ratio: 4 / 5; background: radial-gradient(circle at 50% 45%, var(--painel-2), var(--noite) 75%); display: grid; place-items: center; }
+.capa { position: relative; aspect-ratio: 4 / 5; background: radial-gradient(circle at 50% 45%, var(--painel-2), var(--noite) 75%); display: grid; place-items: center; }
 .capa img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.virar { position: absolute; right: 10px; bottom: 10px; font: inherit; font-weight: 600; font-size: .9rem; color: var(--branco); background: rgba(19, 0, 43, .92); border: 1px solid var(--azul); border-radius: 8px; padding: 8px 14px; cursor: pointer; touch-action: manipulation; }
 .capa .provisoria { font-weight: 800; font-size: 6rem; color: var(--azul); text-shadow: 0 0 30px rgba(0, 229, 255, .5); }
 .livro .texto { padding: 16px 18px 20px; display: flex; flex-direction: column; flex: 1; gap: 10px; }
 .autor { color: var(--azul); margin-top: -6px; }
