@@ -1,6 +1,6 @@
 # Sorteio de livros
 
-Página para inscrever nomes, sortear quem escolhe e entregar cada livro a quem tocar primeiro.
+Página para inscrever nomes, sortear quem escolhe e entregar cada livro a quem confirmar primeiro.
 
 ## Banco de dados
 Usa um projeto no Supabase; o endereço e a chave *publishable* ficam em `config.js`. Nunca coloque a chave *secret* aqui. O script do banco fica guardado fora deste repositório.

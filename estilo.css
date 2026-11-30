@@ -122,6 +122,12 @@ ol.regras li::before { content: "0" counter(r); font-weight: 800; color: var(--a
 .livro.pego .capa img, .livro.pego .capa .provisoria { filter: grayscale(1); opacity: .22; }
 .livro.pego .texto { opacity: .5; }
 
+/* ---------- confirmação da escolha ---------- */
+.janela { position: fixed; inset: 0; z-index: 15; display: flex; overflow-y: auto; padding: 16px; background: rgba(8, 0, 20, .82); }
+.janela .caixa { width: 100%; max-width: 380px; margin: auto; text-align: center; }
+.janela .mini { width: 116px; margin: 0 auto 14px; border-radius: 8px; overflow: hidden; }
+.janela .botao + .botao { margin-top: 12px; }
+
 /* ---------- ticket (branco, para o print sair nítido) ---------- */
 .ticket { background: var(--branco); color: var(--noite); border-radius: 14px; margin-bottom: 22px; filter: drop-shadow(0 0 22px rgba(255, 10, 138, .55)); }
 .ticket .parte { padding: 22px; text-align: center; }

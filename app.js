@@ -18,6 +18,8 @@
   let festejou = false;
   let precarregou = false;
   let animacao = 0;
+  let confirmando = null;    // livro que está na janela de confirmação
+  let marcado = null;        // token que já teve o navegador anotado
 
   function guardado(k) { try { return localStorage.getItem("sorteio:" + k); } catch { return null; } }
   function guardar(k, v) {
@@ -25,6 +27,21 @@
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const agora = () => Date.now() + desvio;
+  // código aleatório deste navegador: serve para avisar o organizador se ele for usado por dois nomes
+  const navegador = guardado("aparelho") ||
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  guardar("aparelho", navegador);
+
+  function marcarNavegador() {
+    if (!token || marcado === token) return;
+    marcado = token;
+    const tracos = [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height), devicePixelRatio,
+      navigator.language, Intl.DateTimeFormat().resolvedOptions().timeZone,
+      navigator.hardwareConcurrency, navigator.deviceMemory, navigator.maxTouchPoints].join("|");
+    rpc("marcar_aparelho", { p_token: token, p_aparelho: navegador, p_tracos: tracos })
+      .catch(() => (marcado = null));   // tenta de novo na próxima atualização
+  }
+
   const livroPorId = (id) => window.LIVROS.find((l) => l.id === id) || { id, titulo: "Livro " + id };
 
   const dataHora = (ms) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -108,6 +125,7 @@
         desvio = r.agora - (antes + Date.now()) / 2;
         dados = r;
         if (token && !r.eu) { token = null; guardar("token", null); }
+        if (r.eu) marcarNavegador();
         sair.hidden = false;
         desenhar();
       }
@@ -166,6 +184,7 @@
     const nova = qualTela();
     if (nova !== telaAtual) {
       telaAtual = nova;
+      confirmando = null;
       tela.className = nova === "livros" ? "largo" : "";
       tela.innerHTML = montar[nova]();
       ligar();
@@ -242,7 +261,7 @@
       <ol class="regras">
         <li>Coloque seu nome na lista.</li>
         <li><span>No horário do sorteio, a roleta escolhe ${dados.vagas} pessoas ao vivo.</span></li>
-        <li><span>Quem for sorteado escolhe. Tocou primeiro no livro, é seu.</span></li>
+        <li><span>Quem for sorteado escolhe um livro. Quem confirmar primeiro fica com ele.</span></li>
       </ol>
       <p class="sobre-rosa" id="quando"></p>
       <form class="caixa" id="form-nome">
@@ -284,7 +303,7 @@
       <div class="caixa">
         <p>Fique nesta tela. Os livros aparecem sozinhos, para todos os sorteados no mesmo instante.</p>
         ${relogio("para liberar os livros")}
-        <p>Quando aparecer, o primeiro toque em <b>Eu quero este livro</b> garante o livro. Não dá para trocar.</p>
+        <p>Quando aparecer, toque em <b>Eu quero este livro</b> e confirme. Quem confirmar primeiro fica com ele. É um livro só, e não dá para trocar.</p>
       </div>
       ${listaNomes()}`,
 
@@ -309,7 +328,7 @@
       const ordem = embaralhar(window.LIVROS);
       return `
         <div class="topo" id="restam"></div>
-        <h2>Escolha um. Tocou, é seu.</h2>
+        <h2>Escolha um só. Toque e confirme.</h2>
         <div class="livros">${ordem.map((l) => `
           <article class="livro" data-id="${l.id}">
             <div class="capa">${capa(l, true)}</div>
@@ -329,7 +348,7 @@
       const { escolha, nome } = dados.eu;
       const l = livroPorId(escolha.livro);
       const codigo = `L${String(l.id).padStart(2, "0")}-${escolha.ticket}`;
-      const msg = `Oi! Sou ${nome} e peguei o livro "${l.titulo}" no sorteio. Fui o primeiro a tocar nele em ${horaExata(escolha.em)}. Ticket ${codigo}.`;
+      const msg = `Oi! Sou ${nome} e peguei o livro "${l.titulo}" no sorteio. Confirmei primeiro, em ${horaExata(escolha.em)}. Ticket ${codigo}.`;
       return `
         <h1>Esse livro é seu</h1>
         <div class="ticket">
@@ -337,7 +356,7 @@
           <div class="parte">
             <div class="capa mini">${capa(l)}</div>
             <h2>${esc(l.titulo)}</h2>
-            <p>Você tocou primeiro.</p>
+            <p>Você confirmou primeiro.</p>
           </div>
           <div class="picote"></div>
           <div class="parte">
@@ -391,6 +410,10 @@
         b.disabled = foi || pegando;
         if (!pegando) b.textContent = foi ? "Alguém pegou primeiro" : "Eu quero este livro";
       });
+      if (confirmando && pegos.has(confirmando)) {
+        fecharConfirmacao();
+        avisar("Alguém confirmou esse livro primeiro. Escolha outro.");
+      }
       const livres = window.LIVROS.length - pegos.size;
       document.getElementById("restam").textContent = `${livres} de ${window.LIVROS.length} livros ainda disponíveis`;
       if (!festejou) { festejou = true; confete(); }
@@ -485,15 +508,44 @@
     }
   }
 
+  // janela "tem certeza?": nada é registrado antes do "Sim"
+  function pedirConfirmacao(id, botaoDoCartao) {
+    if (pegando || confirmando) return;
+    const l = livroPorId(id);
+    confirmando = id;
+    tela.insertAdjacentHTML("beforeend", `
+      <div class="janela" id="janela">
+        <div class="caixa" role="dialog" aria-modal="true" aria-labelledby="pergunta">
+          <div class="capa mini">${capa(l)}</div>
+          <h2 id="pergunta">Quer mesmo este livro?</h2>
+          <p><b>${esc(l.titulo)}</b></p>
+          <p>Você só pode escolher um, e não dá para trocar. Ele só é seu depois do "Sim".</p>
+          <button type="button" class="botao" id="sim" disabled>Sim, quero este</button>
+          <button type="button" class="botao contorno" id="nao">Não, voltar</button>
+        </div>
+      </div>`);
+    const janela = document.getElementById("janela");
+    const sim = janela.querySelector("#sim");
+    janela.addEventListener("click", (e) => { if (e.target === janela || e.target.id === "nao") fecharConfirmacao(); });
+    sim.addEventListener("click", () => { fecharConfirmacao(); pegar(id, botaoDoCartao); });
+    setTimeout(() => (sim.disabled = false), 400);   // evita confirmar com um toque duplo
+    janela.querySelector("#nao").focus({ preventScroll: true });
+  }
+
+  function fecharConfirmacao() {
+    confirmando = null;
+    document.getElementById("janela")?.remove();
+  }
+
   async function pegar(id, botao) {
     if (pegando) return;
     pegando = true;
     document.querySelectorAll(".quero").forEach((b) => (b.disabled = true));
     botao.textContent = "Registrando…";
     try {
-      const r = await rpc("pegar_livro", { p_token: token, p_livro: id });
+      const r = await rpc("pegar_livro", { p_token: token, p_livro: id, p_confirmado: true });
       if (!r.ok) {
-        avisar(r.erro);
+        avisar(r.motivo === "pego" ? "Alguém confirmou esse livro primeiro. Escolha outro." : r.erro);
         if (r.motivo === "pego") dados.pegos = [...(dados.pegos || []), id];
       }
     } catch {
@@ -523,7 +575,7 @@
     document.getElementById("voltar")?.addEventListener("click", () => trocarModo(false));
     tela.querySelectorAll(".virar").forEach((b) => b.addEventListener("click", () => virar(b)));
     tela.querySelectorAll(".quero").forEach((b) =>
-      b.addEventListener("click", () => pegar(Number(b.closest(".livro").dataset.id), b)));
+      b.addEventListener("click", () => pedirConfirmacao(Number(b.closest(".livro").dataset.id), b)));
   }
 
   if (!window.CONFIG.supabaseUrl || !window.CONFIG.supabaseKey) {
@@ -541,5 +593,6 @@
   }, 53);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { atualizar(); manterAcesa(); } });
   sair.addEventListener("click", () => mostrarPorta());
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && confirmando) fecharConfirmacao(); });
   senha ? atualizar() : mostrarPorta();
 })();
