@@ -227,7 +227,7 @@
       <div class="caixa">
         <p><b>As inscrições ainda não abriram.</b></p>
         <p>Deixe esta tela aberta: o campo para colocar seu nome aparece sozinho quando liberar. Depois de liberado, você tem 10 horas.</p>
-        <button type="button" class="link" id="ir-entrar">Já coloquei meu nome</button>
+        <button type="button" class="link" id="ir-entrar">Já me inscrevi e tenho um código</button>
       </div>`,
 
     roleta: () => `
@@ -251,7 +251,7 @@
         <input id="nome" autocomplete="name" maxlength="60" required>
         <p class="erro" id="erro" hidden></p>
         <button class="botao">Colocar meu nome</button>
-        <button type="button" class="link" id="ir-entrar">Já coloquei meu nome</button>
+        <button type="button" class="link" id="ir-entrar">Já me inscrevi e tenho um código</button>
       </form>
       ${listaNomes()}`,
 
@@ -301,7 +301,7 @@
       <div class="caixa">
         <p>O prazo acabou, não dá mais para colocar nomes.</p>
         <p>Colocou seu nome antes? Entre com o seu código.</p>
-        <button type="button" class="botao" id="ir-entrar">Já coloquei meu nome</button>
+        <button type="button" class="botao" id="ir-entrar">Já me inscrevi e tenho um código</button>
       </div>
       ${listaNomes()}`,
 
