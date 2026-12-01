@@ -391,8 +391,8 @@
   function atualizarPartes() {
     const total = document.getElementById("total");
     if (total) {
-      const n = dados.inscritos.length;
-      total.textContent = n === 0 ? "Ninguém na lista ainda" : n === 1 ? "1 pessoa na lista" : `${n} pessoas na lista`;
+      // sem total de pessoas: só os nomes
+      total.textContent = dados.inscritos.length ? "Nomes na lista" : "Ninguém na lista ainda";
       document.getElementById("nomes").innerHTML = dados.inscritos.map((p) =>
         `<li class="${p.sorteado ? "ganhou" : ""} ${dados.eu && p.nome === dados.eu.nome ? "eu" : ""}">${esc(p.nome)}${p.sorteado ? " ★" : ""}</li>`).join("");
     }

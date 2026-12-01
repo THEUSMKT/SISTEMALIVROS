@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#13002b">
   <title>Painel do administrador</title>
-  <link rel="stylesheet" href="estilo.css?v=6">
+  <link rel="stylesheet" href="estilo.css?v=7">
   <style>
     h1 { font-size: 2.4rem; }
     .linha { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--linha); }
@@ -123,8 +123,8 @@
   </main>
   <div id="aviso" role="status" hidden></div>
 
-  <script src="config.js?v=6"></script>
-  <script src="livros.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="livros.js?v=7"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");

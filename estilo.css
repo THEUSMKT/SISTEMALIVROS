@@ -101,6 +101,7 @@ ol.regras li::before { content: "0" counter(r); font-weight: 800; color: var(--a
 .lista ul { list-style: none; counter-reset: n; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 6px; }
 .lista li { counter-increment: n; display: flex; gap: 10px; align-items: baseline; background: var(--painel); border: 1px solid transparent; border-radius: 8px; padding: 8px 12px; font-size: .95rem; overflow-wrap: anywhere; }
 .lista li::before { content: counter(n, decimal-leading-zero); color: var(--azul); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#nomes li::before { content: none; }   /* a numeração mostraria o total de nomes */
 .lista li.ganhou { border-color: var(--rosa); background: rgba(255, 10, 138, .14); }
 .lista li.eu { border-color: var(--azul); background: rgba(0, 229, 255, .13); }
 
