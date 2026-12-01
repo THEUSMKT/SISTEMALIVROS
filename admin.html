@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#13002b">
   <title>Painel do administrador</title>
-  <link rel="stylesheet" href="estilo.css?v=7">
+  <link rel="stylesheet" href="estilo.css?v=8">
   <style>
     h1 { font-size: 2.4rem; }
     .linha { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--linha); }
@@ -27,6 +27,29 @@
     .numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 30px; }
     .numeros div { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 12px 8px; text-align: center; color: var(--suave); font-size: .85rem; }
     .numeros strong { display: block; font-size: 2rem; font-weight: 800; line-height: 1.1; color: var(--branco); font-variant-numeric: tabular-nums; }
+    /* ---------- modo espectador ---------- */
+    #espectador { position: fixed; inset: 0; z-index: 50; background: var(--noite); overflow-y: auto; }
+    #espectador[hidden] { display: none; }
+    .esp-topo { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; background: rgba(19, 0, 43, .96); border-bottom: 1px solid var(--linha); }
+    .esp-topo b { color: var(--branco); }
+    .esp-topo div { display: flex; gap: 8px; }
+    .esp-corpo { width: min(100% - 32px, 1180px); margin: 0 auto; padding: 24px 0 48px; }
+    .esp-roleta { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 900px) { .esp-roleta { grid-template-columns: minmax(0, 500px) minmax(0, 1fr); gap: 40px; } }
+    #esp-sairam li::before { content: attr(value); }
+    .sem-numero li::before { content: none; }
+    .esp-livros { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); margin-bottom: 30px; }
+    .esp-livro { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .esp-livro .quem { padding: 9px 10px 11px; display: flex; flex-direction: column; gap: 3px; font-size: .8rem; line-height: 1.25; flex: 1; }
+    .esp-livro .tit { color: var(--suave); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .esp-livro .dono { font-size: .95rem; overflow-wrap: anywhere; color: var(--azul); }
+    .esp-livro .quando { color: var(--suave); font-variant-numeric: tabular-nums; }
+    .esp-livro.pego { border-color: var(--rosa); background: rgba(255, 10, 138, .12); }
+    .esp-livro.pego .dono { color: var(--branco); }
+    .esp-livro.pego .capa img { filter: grayscale(1); opacity: .3; }
+    .esp-livro.novo { animation: novo 3.2s ease-out; }
+    @keyframes novo { 0% { box-shadow: 0 0 0 3px var(--rosa), 0 0 46px 8px var(--rosa); transform: scale(1.05); } 100% { box-shadow: 0 0 0 0 transparent; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .esp-livro.novo { animation: none; } }
   </style>
 </head>
 <body>
@@ -48,6 +71,11 @@
         <div><strong id="n-nomes">0</strong>na lista</div>
         <div><strong id="n-sorteados">0</strong>sorteados</div>
         <div><strong id="n-livros">0</strong>livros pegos</div>
+      </div>
+      <div class="caixa">
+        <h2>Modo espectador</h2>
+        <p>Tela para acompanhar a roleta e os livros sendo escolhidos, ao vivo. Não mostra senhas nem o total de nomes, então dá para projetar ou compartilhar.</p>
+        <button type="button" class="botao" id="abrir-espectador">Abrir modo espectador</button>
       </div>
       <div class="caixa alerta" id="bloco-alertas" hidden role="alert">
         <h2>Atenção: possível fraude</h2>
@@ -121,10 +149,21 @@
       <button type="button" class="link sair" id="sair">Sair</button>
     </div>
   </main>
+  <div id="espectador" hidden role="dialog" aria-label="Modo espectador">
+    <div class="esp-topo">
+      <b>Modo espectador</b>
+      <div>
+        <button type="button" class="tirar" id="esp-tela-cheia" hidden>Tela cheia</button>
+        <button type="button" class="tirar" id="esp-fechar">Fechar</button>
+      </div>
+    </div>
+    <div class="esp-corpo" id="esp-corpo"></div>
+  </div>
   <div id="aviso" role="status" hidden></div>
 
-  <script src="config.js?v=7"></script>
-  <script src="livros.js?v=7"></script>
+  <script src="config.js?v=8"></script>
+  <script src="livros.js?v=8"></script>
+  <script src="roleta.js?v=8"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -243,6 +282,7 @@
       $("n-sorteados").textContent = sorteados;
       $("n-livros").textContent = comLivro.length;
       contar();
+      espAtualizar();
       return true;
     }
 
@@ -264,6 +304,149 @@
       $("contagem").textContent = alvo ? (h ? dois(h) + ":" : "") + dois(Math.floor((s % 3600) / 60)) + ":" + dois(s % 60)
         : parado;
       $("legenda").textContent = legenda;
+      if (espAberto && espFase === "antes" && $("esp-contagem")) {
+        $("esp-contagem").textContent = $("contagem").textContent;
+        $("esp-legenda").textContent = legenda;
+      }
+    }
+
+    // ---------------------------------------------------------- modo espectador
+    // Mostra o que os participantes veem (roleta e livros), sem senhas e sem o total de nomes.
+    let espAberto = false, espFase = "", espQuadro = null, espAnim = 0, espDonos = null, espEmVoo = false;
+    const agoraSrv = () => Date.now() + desvio;
+
+    function espFaseAtual() {
+      if (!dados.sorteado_em) return "antes";
+      return agoraSrv() < dados.roleta_fim ? "roleta" : "livros";
+    }
+
+    function espMontar(fase) {
+      cancelAnimationFrame(espAnim);
+      espQuadro = null;
+      $("esp-corpo").innerHTML = {
+        antes: `
+          <h1>Sorteio ao vivo</h1>
+          <p class="sobre-rosa">A roleta começa sozinha no horário marcado.</p>
+          <div class="relogio"><strong id="esp-contagem">--:--</strong><span id="esp-legenda"></span></div>
+          <section class="lista sem-numero"><h2>Nomes na lista</h2><ul id="esp-nomes"></ul></section>`,
+        roleta: `
+          <h1>Sorteio ao vivo</h1>
+          <p class="sobre-rosa" id="esp-giro"></p>
+          <div class="esp-roleta">
+            <div>
+              <div class="roda"><canvas id="esp-roda" role="img" aria-label="Roleta com os nomes"></canvas></div>
+              <p class="destaque" id="esp-ponteiro" aria-live="polite"></p>
+            </div>
+            <section class="lista"><h2>Já saíram</h2><ul id="esp-sairam"></ul></section>
+          </div>`,
+        livros: `
+          <h1>Escolha dos livros</h1>
+          <p class="sobre-rosa" id="esp-status"></p>
+          <div class="esp-livros">${window.LIVROS.map((l) => `
+            <div class="esp-livro" data-id="${l.id}">
+              <div class="capa"><img src="${esc(l.foto)}" data-reserva="${esc(l.reserva || "")}" alt="" referrerpolicy="no-referrer" loading="lazy"></div>
+              <div class="quem"><span class="tit">${esc(l.titulo)}</span><b class="dono">Livre</b><small class="quando"></small></div>
+            </div>`).join("")}
+          </div>
+          <section class="lista sem-numero"><h2 id="esp-faltam-titulo">Ainda não escolheram</h2><ul id="esp-faltam"></ul></section>`
+      }[fase];
+      document.querySelectorAll("#esp-corpo .capa img").forEach((img) => {
+        img.addEventListener("error", () => {
+          const r = img.dataset.reserva;
+          if (r && img.getAttribute("src") !== r) img.src = r;
+        });
+      });
+      espFase = fase;
+      if (fase === "roleta") espGirar();
+    }
+
+    function espGirar() {
+      // a roda segue a mesma ordem da tela dos participantes (por número de inscrição)
+      const inscritos = [...dados.pessoas].sort((a, b) => a.id - b.id)
+        .map((p) => ({ nome: p.nome, sorteado: p.sorteado, ordem: p.ordem }));
+      espQuadro = window.Roleta($("esp-roda"), inscritos);
+      let saiu = -1;
+      const passo = () => {
+        if (!espAberto || espFase !== "roleta") return;
+        const agora = agoraSrv(), decorrido = agora - dados.roleta_inicio;
+        if (agora >= dados.roleta_fim) { espAtualizar(); return; }
+        const q = espQuadro(decorrido, dados.giro_ms);
+        $("esp-giro").textContent = decorrido < 0
+          ? `A roleta começa em ${Math.ceil(-decorrido / 1000)}…`
+          : `Giro ${q.numero} de ${q.total}`;
+        const destaque = $("esp-ponteiro");
+        destaque.textContent = decorrido < 0 ? "" : q.noPonteiro;
+        destaque.classList.toggle("saiu", decorrido >= 0 && q.parado);
+        if (decorrido >= 0 && q.revelados.length !== saiu) {
+          saiu = q.revelados.length;
+          $("esp-sairam").innerHTML = q.revelados.map((n, i) =>
+            `<li value="${i + 1}" class="ganhou">${esc(n)}</li>`).reverse().join("");
+        }
+        espAnim = requestAnimationFrame(passo);
+      };
+      passo();
+    }
+
+    function espAtualizar() {
+      if (!espAberto || !dados) return;
+      const fase = espFaseAtual();
+      if (fase !== espFase) espMontar(fase);
+
+      if (fase === "antes") {
+        pintar("esp-nomes", [...dados.pessoas].sort((a, b) => a.id - b.id).map((p) => `<li>${esc(p.nome)}</li>`).join("")
+          || "<li>Ninguém ainda.</li>");
+        contar();
+      } else if (fase === "livros") {
+        const donos = new Map(dados.pessoas.filter((p) => p.livro).map((p) => [p.livro, p]));
+        const primeira = espDonos === null;
+        document.querySelectorAll(".esp-livro").forEach((card) => {
+          const id = Number(card.dataset.id), d = donos.get(id);
+          const estado = d ? d.nome + "|" + d.escolhido_em : "";
+          if (card.dataset.estado === estado) return;
+          const antes = card.dataset.estado;
+          card.dataset.estado = estado;
+          card.classList.toggle("pego", !!d);
+          card.querySelector(".dono").textContent = d ? d.nome : "Livre";
+          card.querySelector(".quando").textContent = d ? `${hora(d.escolhido_em)} · ${depois(d.escolhido_em)} s` : "";
+          if (d && !antes && !primeira) {
+            card.classList.remove("novo"); void card.offsetWidth; card.classList.add("novo");
+            setTimeout(() => card.classList.remove("novo"), 3300);
+          }
+        });
+        espDonos = donos;
+        const total = window.LIVROS.length;
+        $("esp-status").textContent = agoraSrv() < dados.abertura
+          ? `Os livros abrem em ${Math.max(0, Math.ceil((dados.abertura - agoraSrv()) / 1000))} s.`
+          : `${donos.size} de ${total} livros já têm dono.`;
+        const faltam = dados.pessoas.filter((p) => p.sorteado && !p.livro).sort((a, b) => a.ordem - b.ordem);
+        $("esp-faltam-titulo").textContent = faltam.length ? "Ainda não escolheram" : "Todos os sorteados já escolheram";
+        pintar("esp-faltam", faltam.map((p) => `<li>${esc(p.nome)}</li>`).join(""));
+      }
+    }
+
+    function espAbrir() {
+      espAberto = true; espFase = ""; espDonos = null;
+      $("espectador").hidden = false;
+      document.body.style.overflow = "hidden";
+      $("esp-tela-cheia").hidden = !document.documentElement.requestFullscreen;
+      clearInterval(intervalo); intervalo = setInterval(ciclo, 700);   // mais rápido enquanto assiste
+      espAtualizar();
+    }
+
+    function espFechar() {
+      espAberto = false;
+      cancelAnimationFrame(espAnim);
+      $("espectador").hidden = true;
+      document.body.style.overflow = "";
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      clearInterval(intervalo); intervalo = setInterval(ciclo, 1500);
+    }
+
+    // uma busca por vez, para uma resposta lenta não chegar depois de uma mais nova
+    async function ciclo() {
+      if (espEmVoo) return;
+      espEmVoo = true;
+      try { await carregar(); } finally { espEmVoo = false; }
     }
 
     async function entrar(valor) {
@@ -271,10 +454,17 @@
       if (!(await carregar())) return;
       try { sessionStorage.setItem("sorteio:admin", senha); } catch {}
       clearInterval(intervalo);
-      intervalo = setInterval(carregar, 1500);
+      intervalo = setInterval(ciclo, 1500);
     }
 
     $("login").addEventListener("submit", (e) => { e.preventDefault(); entrar($("senha").value); });
+
+    $("abrir-espectador").onclick = espAbrir;
+    $("esp-fechar").onclick = espFechar;
+    $("esp-tela-cheia").onclick = () => {
+      if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+    };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && espAberto && !document.fullscreenElement) espFechar(); });
 
     $("sair").onclick = () => {
       try { sessionStorage.removeItem("sorteio:admin"); localStorage.removeItem("sorteio:senha"); } catch {}
