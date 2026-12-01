@@ -120,7 +120,8 @@ ol.regras li::before { content: "0" counter(r); font-weight: 800; color: var(--a
 .selo { position: absolute; top: 24%; left: -8%; width: 116%; transform: rotate(-8deg); background: var(--rosa); color: var(--branco); font-weight: 800; font-size: 2.4rem; text-align: center; padding: 8px 0; box-shadow: 0 0 30px rgba(255, 10, 138, .7); }
 .livro.pego { border-color: transparent; }
 .livro.pego .capa img, .livro.pego .capa .provisoria { filter: grayscale(1); opacity: .22; }
-.livro.pego .texto { opacity: .5; }
+.livro.pego .texto > :not(.quero) { opacity: .5; }
+.livro.pego .quero:disabled { color: var(--branco); border-color: var(--rosa); }   /* o nome de quem pegou precisa ser lido */
 
 /* ---------- confirmação da escolha ---------- */
 .janela { position: fixed; inset: 0; z-index: 15; display: flex; overflow-y: auto; padding: 16px; background: rgba(8, 0, 20, .82); }

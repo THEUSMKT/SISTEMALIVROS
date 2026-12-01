@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#13002b">
   <title>Painel do administrador</title>
-  <link rel="stylesheet" href="estilo.css?v=5">
+  <link rel="stylesheet" href="estilo.css?v=6">
   <style>
     h1 { font-size: 2.4rem; }
     .linha { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--linha); }
@@ -14,6 +14,7 @@
     .linha small.marca { color: var(--rosa); }
     .tirar { font: inherit; font-weight: 600; color: var(--azul); border: 1px solid var(--azul); background: transparent; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
     .botao + .botao { margin-top: 14px; }
+    #adicionado { border-top: 1px solid var(--linha); margin-top: 16px; padding-top: 14px; }
     .hora { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; color: var(--azul); }
     .cliques { border-top: 1px solid var(--linha); padding: 14px 0; }
     .cliques ol { list-style: none; margin-top: 6px; }
@@ -65,6 +66,22 @@
         <button type="button" class="botao" id="liberar">Liberar inscrições (10 horas)</button>
       </div>
 
+      <div class="caixa" id="bloco-adicionar">
+        <h2>Adicionar quem te chamou</h2>
+        <p>As inscrições continuam fechadas: só entra quem você colocar aqui.</p>
+        <p class="marca" id="lotacao"></p>
+        <form id="form-adicionar">
+          <label for="novo-nome">Nome e sobrenome da pessoa</label>
+          <input id="novo-nome" autocomplete="off" autocapitalize="words" maxlength="60" required>
+          <button class="botao">Adicionar e gerar código</button>
+        </form>
+        <div id="adicionado" hidden>
+          <p id="adicionado-texto" role="status"></p>
+          <a class="botao" id="zap-convite" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+          <button type="button" class="botao contorno" id="copiar-convite">Copiar mensagem</button>
+        </div>
+      </div>
+
       <div class="caixa">
         <h2>Quem ganhou cada livro</h2>
         <div id="ganhadores"></div>
@@ -106,8 +123,8 @@
   </main>
   <div id="aviso" role="status" hidden></div>
 
-  <script src="config.js?v=5"></script>
-  <script src="livros.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="livros.js?v=6"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -209,6 +226,13 @@
           ${r.sorteado_em ? "" : `<button type="button" class="tirar" data-id="${p.id}" data-nome="${esc(p.nome)}">Remover</button>`}
         </div>`).join("") || "<p>Ninguém ainda.</p>");
       const agoraSrv = Date.now() + desvio;
+      $("bloco-adicionar").hidden = !!(r.sorteado_em || (r.sorteio_em && agoraSrv >= r.sorteio_em));
+      const n = r.pessoas.length, sobra = n - r.vagas;
+      $("lotacao").textContent = sobra > 0
+        ? `Já são ${n} nomes para ${r.vagas} livros: no sorteio, ${sobra === 1 ? "1 fica" : sobra + " ficam"} de fora, e pode ser quem se inscreveu no prazo. Cada nome novo aumenta esse número.`
+        : sobra === 0
+          ? `São ${n} nomes para ${r.vagas} livros. Se adicionar mais alguém, uma pessoa fica de fora no sorteio.`
+          : `São ${n} nomes para ${r.vagas} livros. Cabem mais ${-sobra} sem ninguém ficar de fora.`;
       $("liberar").hidden = !!(r.insc_abre_em || r.sorteado_em);
       pintar("insc", !r.insc_abre_em
         ? "Ainda fechadas. Toque no botão quando quiser abrir: o prazo de 10 horas começa na hora."
@@ -261,6 +285,35 @@
       if (!confirm("Liberar agora? O prazo de 10 horas começa a contar neste momento.")) return;
       const r = await chamar("admin_liberar_inscricoes");
       if (r.ok) { await carregar(); avisar("Inscrições abertas por 10 horas."); }
+    };
+
+    // mensagem pronta para mandar a quem foi adicionado pelo painel
+    let convite = "";
+    $("form-adicionar").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const botao = e.target.querySelector("button");
+      botao.disabled = true;
+      $("adicionado").hidden = true;
+      const r = await chamar("admin_adicionar", { p_nome: $("novo-nome").value });
+      botao.disabled = false;
+      if (!r.ok) return;
+      const quando = dados.sorteio_em ? new Date(dados.sorteio_em) : null;
+      convite = `Oi, ${r.nome.split(" ")[0]}! Coloquei seu nome no sorteio dos livros.\n\n` +
+        `1. Abra ${new URL(".", location.href).href}\n` +
+        `2. Digite a senha do sorteio\n` +
+        `3. Toque em "Já me inscrevi e tenho um código"\n\n` +
+        `Nome: ${r.nome}\nCódigo: ${r.codigo}` +
+        (quando ? `\n\nO sorteio é dia ${quando.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ` +
+          `${quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Entre pelo celular que você vai usar na hora.` : "");
+      $("adicionado-texto").innerHTML = `<b>${esc(r.nome)}</b> entrou na lista. Código: <b>${esc(r.codigo)}</b>`;
+      $("zap-convite").href = "https://wa.me/?text=" + encodeURIComponent(convite);
+      $("adicionado").hidden = false;
+      $("novo-nome").value = "";
+      carregar();
+    });
+    $("copiar-convite").onclick = async () => {
+      try { await navigator.clipboard.writeText(convite); avisar("Mensagem copiada."); }
+      catch { prompt("Copie a mensagem:", convite); }
     };
 
     $("horarios").addEventListener("submit", async (e) => {

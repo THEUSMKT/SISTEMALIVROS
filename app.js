@@ -42,6 +42,9 @@
       .catch(() => (marcado = null));   // tenta de novo na próxima atualização
   }
 
+  // nome curto de quem pegou o livro, quando o banco já informou
+  const donoDe = (id) => dados?.donos?.[id] || "Alguém";
+
   const livroPorId = (id) => window.LIVROS.find((l) => l.id === id) || { id, titulo: "Livro " + id };
 
   const dataHora = (ms) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -303,7 +306,7 @@
       <div class="caixa">
         <p>Fique nesta tela. Os livros aparecem sozinhos, para todos os sorteados no mesmo instante.</p>
         ${relogio("para liberar os livros")}
-        <p>Quando aparecer, toque em <b>Eu quero este livro</b> e confirme. Quem confirmar primeiro fica com ele. É um livro só, e não dá para trocar.</p>
+        <p>Quando aparecer, toque em <b>Eu quero este livro</b> e confirme. Quem confirmar primeiro fica com ele. É um livro só, e a escolha não muda no site.</p>
       </div>
       ${listaNomes()}`,
 
@@ -319,7 +322,7 @@
       <h1>Inscrições encerradas</h1>
       <div class="caixa">
         <p>O prazo acabou, não dá mais para colocar nomes.</p>
-        <p>Colocou seu nome antes? Entre com o seu código.</p>
+        <p>Seu nome está na lista? Entre com o seu código.</p>
         <button type="button" class="botao" id="ir-entrar">Já me inscrevi e tenho um código</button>
       </div>
       ${listaNomes()}`,
@@ -408,11 +411,11 @@
         el.querySelector(".selo").hidden = !foi;
         const b = el.querySelector(".quero");
         b.disabled = foi || pegando;
-        if (!pegando) b.textContent = foi ? "Alguém pegou primeiro" : "Eu quero este livro";
+        if (!pegando) b.textContent = foi ? `${donoDe(Number(el.dataset.id))} pegou primeiro` : "Eu quero este livro";
       });
       if (confirmando && pegos.has(confirmando)) {
+        avisar(`${donoDe(confirmando)} confirmou esse livro primeiro. Escolha outro.`);
         fecharConfirmacao();
-        avisar("Alguém confirmou esse livro primeiro. Escolha outro.");
       }
       const livres = window.LIVROS.length - pegos.size;
       document.getElementById("restam").textContent = `${livres} de ${window.LIVROS.length} livros ainda disponíveis`;
@@ -519,7 +522,7 @@
           <div class="capa mini">${capa(l)}</div>
           <h2 id="pergunta">Quer mesmo este livro?</h2>
           <p><b>${esc(l.titulo)}</b></p>
-          <p>Você só pode escolher um, e não dá para trocar. Ele só é seu depois do "Sim".</p>
+          <p>Você só pode escolher um, e a escolha não muda no site. Ele só é seu depois do "Sim".</p>
           <button type="button" class="botao" id="sim" disabled>Sim, quero este</button>
           <button type="button" class="botao contorno" id="nao">Não, voltar</button>
         </div>
@@ -540,13 +543,15 @@
   async function pegar(id, botao) {
     if (pegando) return;
     pegando = true;
+    let perdeu = false;
     document.querySelectorAll(".quero").forEach((b) => (b.disabled = true));
     botao.textContent = "Registrando…";
     try {
       const r = await rpc("pegar_livro", { p_token: token, p_livro: id, p_confirmado: true });
       if (!r.ok) {
-        avisar(r.motivo === "pego" ? "Alguém confirmou esse livro primeiro. Escolha outro." : r.erro);
-        if (r.motivo === "pego") dados.pegos = [...(dados.pegos || []), id];
+        perdeu = r.motivo === "pego";
+        if (perdeu) dados.pegos = [...(dados.pegos || []), id];
+        else avisar(r.erro);
       }
     } catch {
       avisar("Sem conexão. Toque de novo.");
@@ -554,7 +559,8 @@
     pegando = false;
     buscando = false;
     atualizarPartes();
-    atualizar();
+    await atualizar();   // traz o nome de quem confirmou antes
+    if (perdeu) avisar(`${donoDe(id)} confirmou esse livro primeiro. Escolha outro.`);
   }
 
   function trocarModo(entrar) {
