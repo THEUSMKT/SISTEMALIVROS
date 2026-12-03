@@ -77,6 +77,11 @@
         <p>Tela para acompanhar a roleta e os livros sendo escolhidos, ao vivo. Não mostra senhas nem o total de nomes, então dá para projetar ou compartilhar.</p>
         <button type="button" class="botao" id="abrir-espectador">Abrir modo espectador</button>
       </div>
+      <div class="caixa" id="bloco-liberar" hidden>
+        <h2>Liberar escolha de livro</h2>
+        <p id="liberar-info"></p>
+        <div id="liberar-lista"></div>
+      </div>
       <div class="caixa alerta" id="bloco-alertas" hidden role="alert">
         <h2>Atenção: possível fraude</h2>
         <p>Mais de um nome usado no mesmo lugar. Confira antes do sorteio e, se for repetido, remova em "Nomes na lista".</p>
@@ -223,10 +228,11 @@
         preenchido = true;
       }
 
-      const sorteados = r.pessoas.filter((p) => p.sorteado).length;
+      const sorteados = r.pessoas.filter((p) => p.sorteado && !p.liberado_em).length;
+      const liberados = r.pessoas.filter((p) => p.liberado_em).length;
       const comLivro = r.pessoas.filter((p) => p.livro);
       $("situacao").textContent = r.sorteado_em
-        ? `Sorteio feito às ${hora(r.sorteado_em)}. Sorteados: ${sorteados}. Já pegaram livro: ${comLivro.length}.`
+        ? `Sorteio feito às ${hora(r.sorteado_em)}. Sorteados: ${sorteados}.` + (liberados ? ` Liberados por você: ${liberados}.` : "") + ` Já pegaram livro: ${comLivro.length}.`
         : `Nomes na lista: ${r.pessoas.length}. O sorteio ainda não aconteceu.` +
           (r.sorteio_em ? ` Marcado para ${new Date(r.sorteio_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.` : "");
 
@@ -260,11 +266,15 @@
           <div>
             <b>${esc(p.nome)}</b>
             ${suspeitos.has(p.nome) ? '<small class="marca">Ver alerta de mesmo aparelho</small>' : ""}
-            <small>${r.sorteado_em ? (p.sorteado ? (p.livro ? "Sorteado, já escolheu" : "Sorteado, ainda não escolheu") : "Não foi sorteado") : "Código " + esc(p.codigo)}</small>
+            <small>${r.sorteado_em
+              ? (p.sorteado ? (p.liberado_em ? "Liberado por você, " : "Sorteado, ") + (p.livro ? "já escolheu" : "ainda não escolheu") : "Não foi sorteado")
+              : "Código " + esc(p.codigo)}</small>
+            ${r.sorteado_em && p.codigo ? `<small>Código ${esc(p.codigo)}</small>` : ""}
           </div>
           ${r.sorteado_em ? "" : `<button type="button" class="tirar" data-id="${p.id}" data-nome="${esc(p.nome)}">Remover</button>`}
         </div>`).join("") || "<p>Ninguém ainda.</p>");
       const agoraSrv = Date.now() + desvio;
+      desenharLiberar(r, comLivro);
       $("bloco-adicionar").hidden = !!(r.sorteado_em || (r.sorteio_em && agoraSrv >= r.sorteio_em));
       const n = r.pessoas.length, sobra = n - r.vagas;
       $("lotacao").textContent = sobra > 0
@@ -284,6 +294,43 @@
       contar();
       espAtualizar();
       return true;
+    }
+
+    // quem não saiu na roleta pode ter a escolha liberada à mão (fica registrado com a hora)
+    function mensagemLiberado(p) {
+      return `Oi, ${p.nome.split(" ")[0]}! Sobrou livro e liberei a escolha para você.\n\n` +
+        `1. Abra ${new URL(".", location.href).href}\n` +
+        `2. Digite a senha do sorteio\n` +
+        `3. Se o seu nome não aparecer sozinho, toque em "Já me inscrevi e tenho um código" e use:\n` +
+        `Nome: ${p.nome}\nCódigo: ${p.codigo}\n\n` +
+        `Quem confirmar primeiro fica com o livro, então entre agora.`;
+    }
+
+    function desenharLiberar(r, comLivro) {
+      $("bloco-liberar").hidden = !r.sorteado_em;
+      if (!r.sorteado_em) return;
+      const livres = r.total_livros - comLivro.length;
+      const semEscolha = r.pessoas.filter((p) => p.sorteado && !p.liberado_em && !p.livro).length;
+      $("liberar-info").textContent = livres === 0
+        ? "Todos os livros já têm dono."
+        : `${livres === 1 ? "Sobra 1 livro" : `Sobram ${livres} livros`}. ${semEscolha === 1 ? "1 sorteado ainda não escolheu" : `${semEscolha} sorteados ainda não escolheram`}. ` +
+          "A pessoa liberada vê só os livros que sobraram e confirma como os outros: quem confirma primeiro fica com o livro.";
+      const candidatos = r.pessoas.filter((p) => !p.sorteado || p.liberado_em);
+      pintar("liberar-lista", candidatos.map((p) => `
+        <div class="linha">
+          <div>
+            <b>${esc(p.nome)}</b>
+            <small>${p.liberado_em
+              ? `Liberado em ${new Date(p.liberado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. ` +
+                (p.livro ? `Escolheu: ${esc(titulo(p.livro))}` : "Ainda não escolheu")
+              : "Não saiu no sorteio"}</small>
+          </div>
+          ${!p.sorteado
+            ? `<button type="button" class="tirar liberar" data-id="${p.id}" data-nome="${esc(p.nome)}"${livres === 0 ? " disabled" : ""}>Liberar escolha</button>`
+            : !p.livro
+              ? `<a class="tirar" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(mensagemLiberado(p))}">Mandar mensagem</a>`
+              : ""}
+        </div>`).join("") || "<p>Todo mundo que está na lista saiu no sorteio.</p>");
     }
 
     function contar() {
@@ -418,7 +465,7 @@
         $("esp-status").textContent = agoraSrv() < dados.abertura
           ? `Os livros abrem em ${Math.max(0, Math.ceil((dados.abertura - agoraSrv()) / 1000))} s.`
           : `${donos.size} de ${total} livros já têm dono.`;
-        const faltam = dados.pessoas.filter((p) => p.sorteado && !p.livro).sort((a, b) => a.ordem - b.ordem);
+        const faltam = dados.pessoas.filter((p) => p.sorteado && !p.livro).sort((a, b) => (a.ordem ?? 1e9) - (b.ordem ?? 1e9) || a.id - b.id);
         $("esp-faltam-titulo").textContent = faltam.length ? "Ainda não escolheram" : "Todos os sorteados já escolheram";
         pintar("esp-faltam", faltam.map((p) => `<li>${esc(p.nome)}</li>`).join(""));
       }
@@ -458,6 +505,17 @@
     }
 
     $("login").addEventListener("submit", (e) => { e.preventDefault(); entrar($("senha").value); });
+
+    $("liberar-lista").addEventListener("click", async (e) => {
+      const b = e.target.closest(".liberar");
+      if (!b) return;
+      const livres = dados.total_livros - dados.pessoas.filter((p) => p.livro).length;
+      if (!confirm(`Liberar a escolha de livro para ${b.dataset.nome}?\n\nA pessoa passa a ver os ${livres} livros que sobraram e pode pegar um. Fica registrado aqui no painel.`)) return;
+      b.disabled = true;
+      const r = await chamar("admin_liberar_escolha", { p_id: Number(b.dataset.id) });
+      if (r.ok) { await carregar(); avisar(`${r.nome} já pode escolher. Toque em "Mandar mensagem" para avisar.`); }
+      else b.disabled = false;
+    });
 
     $("abrir-espectador").onclick = espAbrir;
     $("esp-fechar").onclick = espFechar;
